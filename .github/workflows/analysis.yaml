@@ -140,6 +140,8 @@ jobs:
                                 .replaceAll(`${process.env.GITHUB_WORKSPACE}/`, '')
                                 // Keep only the task results, not the "Running task…" lines printed before them
                                 .replace(/^Running task \d+\/\d+: \S+\.\.\. *$\n?/gm, '')
+                                // Progress bars, printed or not depending on the timing
+                                .replace(/^ *\d+\/\d+ \[[^\]]*\] +\d+%.*$\n?/gm, '')
                                 .trim();
 
                             return { title: read('title.txt'), outcome: read('outcome.txt'), log };
