@@ -64,19 +64,30 @@ jobs:
                         vendor/bin/ecs check --no-progress-bar -c ruleset/ecs.php
                     fi
                 if: 'always() && steps.end-of-setup.outcome == ''success'''
+            # PHPStan and PHPMD add GitHub annotations by themselves when GITHUB_ACTIONS is set
             -
                 name: 'PHPStan - Run'
-                run: 'vendor/bin/phpstan analyse -c ruleset/phpstan.neon --no-progress --error-format=${{ env.ANNOTATE == ''true'' && ''github'' || ''table'' }}'
+                shell: bash
+                run: |
+                    if [ "$ANNOTATE" != true ]; then unset GITHUB_ACTIONS; fi
+                    vendor/bin/phpstan analyse -c ruleset/phpstan.neon --no-progress
                 if: 'always() && steps.end-of-setup.outcome == ''success'''
             -
                 name: 'PHPMD - Run'
-                run: 'vendor/bin/phpmd analyze src --no-progress --ruleset ruleset/.php_md.xml --format ${{ env.ANNOTATE == ''true'' && ''github'' || ''ansi'' }}'
+                shell: bash
+                run: |
+                    if [ "$ANNOTATE" != true ]; then unset GITHUB_ACTIONS; fi
+                    vendor/bin/phpmd analyze src --no-progress --ruleset ruleset/.php_md.xml --format ansi
                 if: 'always() && steps.end-of-setup.outcome == ''success'''
             -
                 name: 'GrumPHP - Run'
                 id: grumphp
                 shell: bash
-                run: 'vendor/bin/grumphp run --no-interaction --no-ansi 2>&1 | tee "$RUNNER_TEMP/grumphp.log"'
+                # Without GITHUB_ACTIONS, the tools run by GrumPHP do not annotate the pull request a second time,
+                # and GrumPHP prints no workflow commands in the report
+                run: |
+                    unset GITHUB_ACTIONS
+                    vendor/bin/grumphp run --no-interaction --no-ansi 2>&1 | tee "$RUNNER_TEMP/grumphp.log"
                 if: 'always() && steps.end-of-setup.outcome == ''success'''
             -
                 name: 'GrumPHP - Keep the report'
@@ -126,6 +137,7 @@ jobs:
                             const read = (file) => fs.readFileSync(path.join(dir, name, file), 'utf8').trim();
                             const log = read('grumphp.log')
                                 .replace(/\x1b\[[0-9;]*m/g, '')
+                                .replaceAll(`${process.env.GITHUB_WORKSPACE}/`, '')
                                 // Keep only the task results, not the "Running task…" lines printed before them
                                 .replace(/^Running task \d+\/\d+: \S+\.\.\. *$\n?/gm, '')
                                 .trim();
@@ -142,12 +154,16 @@ jobs:
                         if (failed.length === 0) {
                             body = `${marker}\n### ✅ GrumPHP\n\nGrumPHP passes on every analysis job (${sha}).`;
                         } else {
-                            // Jobs with the same output are shown once
+                            // Jobs with the same errors are shown once: GrumPHP runs the tasks in parallel, so their
+                            // outputs come in any order, and each task prints its duration
+                            const key = (log) => log.split('\n').filter((line) => !/^Time: /.test(line)).sort().join('\n');
                             const groups = new Map();
                             for (const report of failed) {
-                                groups.set(report.log, [...(groups.get(report.log) || []), report.title]);
+                                const group = groups.get(key(report.log)) || { log: report.log, titles: [] };
+                                group.titles.push(report.title);
+                                groups.set(key(report.log), group);
                             }
-                            const sections = [...groups].map(([log, titles]) => {
+                            const sections = [...groups.values()].map(({ log, titles }) => {
                                 const shown = log.length > maxLogLength ? `…\n${log.slice(-maxLogLength)}` : log;
 
                                 return `<details open><summary>${titles.join(', ')}</summary>\n\n\`\`\`\`text\n${shown}\n\`\`\`\`\n</details>`;
