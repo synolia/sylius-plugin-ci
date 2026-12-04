@@ -22,14 +22,29 @@ Upstream constraints:
   blocked by a security advisory, so Composer refuses to install it.
 - Sylius 2.3 front-end: Node `^22.13 || >= 24`.
 
-README "Requirements" table:
+## README
 
-|         | Version                                              |
-|:--------|:-----------------------------------------------------|
-| PHP     | ^8.3 (8.4+ for Symfony 8)                            |
-| Sylius  | ^2.2                                                 |
-| Symfony | ^7.4 \|\| ^8.0 (Symfony 8 requires Sylius 2.3)       |
-| Node    | 22, 24 or 26 (Sylius 2.3 requires ^22.13 or >= 24)   |
+Badges, at the top of the README (`<Plugin>`: GitHub repository name, `<package>`: Composer package name without `synolia/`):
+
+```markdown
+[![License](https://img.shields.io/packagist/l/synolia/<package>.svg)](https://github.com/synolia/<Plugin>/blob/main/LICENSE)
+[![CI](https://github.com/synolia/<Plugin>/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/synolia/<Plugin>/actions/workflows/ci.yaml)
+[![Version](https://img.shields.io/packagist/v/synolia/<package>.svg)](https://packagist.org/packages/synolia/<package>)
+[![Total Downloads](https://img.shields.io/packagist/dt/synolia/<package>.svg)](https://packagist.org/packages/synolia/<package>)
+```
+
+"Requirements" table (plugin-specific rows, e.g. Akeneo PIM, go below):
+
+|         | Version        |
+|:--------|:---------------|
+| PHP     | ^8.3           |
+| Sylius  | ^2.2           |
+| Symfony | ^7.4 \|\| ^8.0 |
+| Node    | 22, 24 or 26   |
+
+Screenshots show the Sylius 2 admin.
+
+A `LICENSE` file holds the licence declared in `composer.json`.
 
 ## Continuous integration
 
