@@ -1,0 +1,16 @@
+/vendor/
+/node_modules
+/composer.lock
+/var/
+
+/etc/build/*
+!/etc/build/.gitignore
+
+/.phpunit.result.cache
+/phpunit.xml
+
+/tests/TestApplication/.env.local
+/tests/TestApplication/.env.*.local
+
+# JetBrains IDE
+/.idea/

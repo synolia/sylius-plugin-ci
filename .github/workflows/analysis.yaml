@@ -1,0 +1,174 @@
+name: Analysis
+'on':
+    workflow_call: ~
+jobs:
+    analysis:
+        name: 'PHP ${{ matrix.php }} Symfony ${{ matrix.symfony }}'
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                # Lowest, intermediate and highest supported stacks (Symfony 8 requires PHP >= 8.4)
+                include:
+                    - { php: '8.3', symfony: '7.4.*' }
+                    - { php: '8.4', symfony: '8.1.*' }
+                    - { php: '8.6', symfony: '8.2.*' }
+        env:
+            APP_ENV: test
+            # Only the first job of the matrix annotates the pull request, so that each error shows up once
+            ANNOTATE: '${{ strategy.job-index == 0 }}'
+        steps:
+            -
+                uses: actions/checkout@v7
+            -
+                name: 'Setup PHP'
+                uses: shivammathur/setup-php@v2
+                with:
+                    php-version: '${{ matrix.php }}'
+                    tools: symfony, cs2pr
+                    coverage: none
+            -
+                name: 'Composer - Get Cache Directory'
+                id: composer-cache
+                run: 'echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"'
+            -
+                name: 'Composer - Set cache'
+                uses: actions/cache@v6
+                with:
+                    path: '${{ steps.composer-cache.outputs.dir }}'
+                    key: 'php-${{ matrix.php }}-symfony-${{ matrix.symfony }}-composer-${{ hashFiles(''**/composer.json'') }}'
+                    restore-keys: 'php-${{ matrix.php }}-symfony-${{ matrix.symfony }}-composer-'
+            -
+                name: 'Composer - Validate composer.json'
+                run: 'composer validate --strict'
+            -
+                name: 'Composer - Github Auth'
+                run: 'composer config -g github-oauth.github.com ${{ github.token }}'
+            -
+                name: 'Composer - Install Symfony Flex globally'
+                run: 'composer global config --no-plugins allow-plugins.symfony/flex true && composer global require --no-progress --no-scripts --no-plugins symfony/flex'
+            -
+                name: 'Composer - Restrict Symfony version'
+                run: 'composer config extra.symfony.require "${{ matrix.symfony }}"'
+            -
+                name: 'Composer - Update dependencies'
+                run: 'composer update --no-progress'
+                id: end-of-setup
+            -
+                name: 'ECS - Run'
+                shell: bash
+                run: |
+                    if [ "$ANNOTATE" = true ]; then
+                        vendor/bin/ecs check --no-progress-bar -c ruleset/ecs.php --output-format=checkstyle | cs2pr
+                    else
+                        vendor/bin/ecs check --no-progress-bar -c ruleset/ecs.php
+                    fi
+                if: 'always() && steps.end-of-setup.outcome == ''success'''
+            -
+                name: 'PHPStan - Run'
+                run: 'vendor/bin/phpstan analyse -c ruleset/phpstan.neon --no-progress --error-format=${{ env.ANNOTATE == ''true'' && ''github'' || ''table'' }}'
+                if: 'always() && steps.end-of-setup.outcome == ''success'''
+            -
+                name: 'PHPMD - Run'
+                run: 'vendor/bin/phpmd analyze src --no-progress --ruleset ruleset/.php_md.xml --format ${{ env.ANNOTATE == ''true'' && ''github'' || ''ansi'' }}'
+                if: 'always() && steps.end-of-setup.outcome == ''success'''
+            -
+                name: 'GrumPHP - Run'
+                id: grumphp
+                shell: bash
+                run: 'vendor/bin/grumphp run --no-interaction --no-ansi 2>&1 | tee "$RUNNER_TEMP/grumphp.log"'
+                if: 'always() && steps.end-of-setup.outcome == ''success'''
+            -
+                name: 'GrumPHP - Keep the report'
+                if: 'always() && steps.grumphp.outcome != ''skipped'''
+                shell: bash
+                run: |
+                    mkdir -p "$RUNNER_TEMP/grumphp-report"
+                    mv "$RUNNER_TEMP/grumphp.log" "$RUNNER_TEMP/grumphp-report/grumphp.log"
+                    echo 'PHP ${{ matrix.php }} Symfony ${{ matrix.symfony }}' > "$RUNNER_TEMP/grumphp-report/title.txt"
+                    echo '${{ steps.grumphp.outcome }}' > "$RUNNER_TEMP/grumphp-report/outcome.txt"
+            -
+                name: 'GrumPHP - Upload the report'
+                if: 'always() && steps.grumphp.outcome != ''skipped'''
+                uses: actions/upload-artifact@v7
+                with:
+                    name: 'grumphp-${{ strategy.job-index }}'
+                    path: '${{ runner.temp }}/grumphp-report/'
+                    retention-days: 1
+    grumphp-comment:
+        name: 'GrumPHP - Comment the pull request'
+        needs: analysis
+        # Pull requests from forks get a read-only token: the report stays in the job summary
+        if: 'always() && github.event_name == ''pull_request'''
+        runs-on: ubuntu-latest
+        permissions:
+            pull-requests: write
+        steps:
+            -
+                uses: actions/download-artifact@v8
+                with:
+                    pattern: 'grumphp-*'
+                    path: grumphp
+            -
+                uses: actions/github-script@v9
+                with:
+                    script: |
+                        const fs = require('fs');
+                        const path = require('path');
+
+                        const marker = '<!-- sylius-plugin-ci:grumphp -->';
+                        const maxLogLength = 20000;
+                        const dir = 'grumphp';
+                        const sha = context.payload.pull_request.head.sha.substring(0, 7);
+                        const fromFork = context.payload.pull_request.head.repo.full_name !== context.payload.repository.full_name;
+
+                        const reports = fs.existsSync(dir) ? fs.readdirSync(dir).sort().map((name) => {
+                            const read = (file) => fs.readFileSync(path.join(dir, name, file), 'utf8').trim();
+                            const log = read('grumphp.log')
+                                .replace(/\x1b\[[0-9;]*m/g, '')
+                                // Keep only the task results, not the "Running task…" lines printed before them
+                                .replace(/^Running task \d+\/\d+: \S+\.\.\. *$\n?/gm, '')
+                                .trim();
+
+                            return { title: read('title.txt'), outcome: read('outcome.txt'), log };
+                        }) : [];
+                        if (reports.length === 0) {
+                            core.info('No GrumPHP report: the analysis did not reach GrumPHP.');
+                            return;
+                        }
+
+                        const failed = reports.filter((report) => report.outcome !== 'success');
+                        let body;
+                        if (failed.length === 0) {
+                            body = `${marker}\n### ✅ GrumPHP\n\nGrumPHP passes on every analysis job (${sha}).`;
+                        } else {
+                            // Jobs with the same output are shown once
+                            const groups = new Map();
+                            for (const report of failed) {
+                                groups.set(report.log, [...(groups.get(report.log) || []), report.title]);
+                            }
+                            const sections = [...groups].map(([log, titles]) => {
+                                const shown = log.length > maxLogLength ? `…\n${log.slice(-maxLogLength)}` : log;
+
+                                return `<details open><summary>${titles.join(', ')}</summary>\n\n\`\`\`\`text\n${shown}\n\`\`\`\`\n</details>`;
+                            });
+                            body = `${marker}\n### ❌ GrumPHP\n\nGrumPHP fails on ${failed.length} of ${reports.length} analysis jobs (${sha}).\n\n${sections.join('\n\n')}`;
+                        }
+
+                        await core.summary.addRaw(body).write();
+                        if (fromFork) {
+                            core.info('Pull request from a fork: the token cannot comment, see the job summary.');
+                            return;
+                        }
+
+                        const comments = await github.paginate(github.rest.issues.listComments, {
+                            ...context.repo,
+                            issue_number: context.issue.number,
+                        });
+                        const existing = comments.find((comment) => comment.body.startsWith(marker));
+                        if (existing) {
+                            await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
+                        } else if (failed.length > 0) {
+                            // No comment while GrumPHP has always passed on this pull request
+                            await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body });
+                        }

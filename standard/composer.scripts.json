@@ -1,0 +1,17 @@
+{
+    "test-application:install": [
+        "@test-application:database",
+        "@test-application:front"
+    ],
+    "test-application:database": [
+        "vendor/bin/console doctrine:database:drop --if-exists --force -n",
+        "vendor/bin/console doctrine:database:create -n",
+        "vendor/bin/console doctrine:migrations:migrate -n",
+        "vendor/bin/console sylius:fixtures:load -n"
+    ],
+    "test-application:front": [
+        "yarn --cwd vendor/sylius/test-application install",
+        "yarn --cwd vendor/sylius/test-application build",
+        "vendor/bin/console assets:install -n vendor/sylius/test-application/public"
+    ]
+}
