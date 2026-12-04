@@ -24,6 +24,9 @@ jobs:
                     - { sylius: 2.3.0, symfony: '8.1', php: '8.4', node: 22.x }
                     - { sylius: 2.3.0, symfony: '8.1', php: '8.5', node: 24.x }
                     - { sylius: 2.3.0, symfony: '8.1', php: '8.6', node: 26.x }
+                    - { sylius: 2.3.0, symfony: '8.2', php: '8.4', node: 26.x }
+                    - { sylius: 2.3.0, symfony: '8.2', php: '8.5', node: 22.x }
+                    - { sylius: 2.3.0, symfony: '8.2', php: '8.6', node: 24.x }
         env:
             APP_ENV: test
         steps:

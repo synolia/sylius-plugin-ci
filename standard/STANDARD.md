@@ -12,7 +12,7 @@ targets or workflow steps.
 |:------------------------|:------------------------------------------------------------------------------|
 | PHP                     | 8.3 → 8.6 (`^8.3`)                                                            |
 | Sylius                  | 2.2, 2.3 (`^2.2`)                                                             |
-| Symfony                 | 7.4, 8.x (`^7.4 \|\| ^8.0`); the CI tests 7.4 and 8.1                         |
+| Symfony                 | 7.4, 8.x (`^7.4 \|\| ^8.0`); the CI tests 7.4, 8.1 and 8.2                   |
 | Node (test application) | 22, 24, 26                                                                    |
 
 Upstream constraints:
