@@ -1,0 +1,13 @@
+imports:
+    - { resource: "@__PLUGIN_BUNDLE_NAME__/__PLUGIN_CONFIG_PATH__" }
+
+# Entity overrides: put the entities in tests/TestApplication/src/Entity (namespace Tests\<Vendor>\<Plugin>\TestApplication\Entity)
+# and declare them in the sylius_* resources configuration.
+#doctrine:
+#    orm:
+#        mappings:
+#            TestApplication:
+#                is_bundle: false
+#                type: attribute
+#                dir: '%kernel.project_dir%/../../../tests/TestApplication/src/Entity'
+#                prefix: Tests\__PLUGIN_NAMESPACE__\TestApplication\Entity

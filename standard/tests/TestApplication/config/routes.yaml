@@ -1,0 +1,2 @@
+__PLUGIN_ROUTE_NAME__:
+    resource: "@__PLUGIN_BUNDLE_NAME__/__PLUGIN_ROUTES_PATH__"
