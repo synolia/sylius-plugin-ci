@@ -9,9 +9,6 @@ name: CI
         paths-ignore:
             - '**.md'
 concurrency:
-    # A new push on main cancels the run of the previous commit.
-    # Pull requests are not cancelled: pushing a stack updates the head and the base of each pull request,
-    # which starts two runs on the same commit, and the cancelled one would show up as a failed check.
     group: '${{ github.workflow }}-${{ github.event_name == ''pull_request'' && github.run_id || github.ref }}'
     cancel-in-progress: true
 permissions:
